@@ -87,7 +87,7 @@
 	},
 	"dependencies": {
 		"@oxlint/plugins": "^1.93.0",
-		"oxc-parser": "^0.158.0"
+		"oxc-parser": "^0.160.0"
 	},
 	"devDependencies": {
 		"@arethetypeswrong/cli": "^0.18.5",
@@ -99,11 +99,11 @@
 		"husky": "^9.1.7",
 		"lint-staged": "^17.6.0",
 		"npm-check-updates": "^23.1.1",
-		"oxfmt": "^0.78.0",
+		"oxfmt": "^0.80.0",
 		"oxlint": "^1.93.0",
 		"oxlint-tsgolint": "^7.0.2006",
 		"tsdown": "^0.23.7",
-		"typescript": "^6.0.3",
+		"typescript": "^7.0.2",
 		"vitest": "^5.1.0"
 	},
 	"peerDependencies": {
