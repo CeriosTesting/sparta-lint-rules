@@ -44,7 +44,32 @@ Within an area, each layer may only depend on the layers below it:
 
 The `mobile` and `desktop` areas are structured like `ui`, with screens (`screens/`, `*-screen.ts`) and windows (`windows/`, `*-window.ts`, for Windows desktop apps) in place of pages. Their layers follow the `ui` rows with `screen` or `window` in place of `page`.
 
-Files named `*-base-client.ts`, `*-base-service.ts` and `*-base-repository.ts` are base layers with the same restrictions as their layer, and they also may not depend on that layer itself.
+### Base layers
+
+A base layer holds what several classes of one layer share, such as a login page that two portals extend. Name it after its layer: `*-base-client.ts`, `*-base-service.ts`, `*-base-repository.ts`, `*-base-page.ts`, `*-base-screen.ts`, `*-base-window.ts`, `*-base-component.ts`, `*-base-stepper.ts` or `*-base-asserter.ts`. A bare `base-page.ts` (and so on) counts as well. Its class follows the file name: `LoginBasePage`, `BasePage`.
+
+A base layer has the same restrictions as its layer, with two differences:
+
+- A layer may always depend on its own base, even where it may not depend on its own layer. An asserter may extend a base asserter, a client a base client, a service a base service.
+- A base may not depend on its own layer or on another base of it: a base page uses no pages, a base asserter no asserters.
+
+Tests and `sparta/scenarios/` treat a base like its layer: a test may not use a base stepper, just as it may not use a stepper.
+
+Isolation applies to base layers like any other file. To share a base between groups, put it in the area's `common/` folder; a base in a group is only for that group.
+
+```ts
+// sparta/ui/common/pages/login-base-page.ts
+export class LoginBasePage {}
+
+// sparta/ui/patient-portal/asserters/login-asserter.ts
+import { LoginBaseAsserter } from "@sparta/ui/common/asserters/login-base-asserter"; // ✅ its own base, from common/
+// sparta/ui/common/pages/login-base-page.ts
+import { CartPage } from "@sparta/ui/common/pages/cart-page"; // ❌ a base page uses a page
+// sparta/ui/common/asserters/login-base-asserter.ts
+import { LoginBasePage } from "@sparta/ui/common/pages/login-base-page"; // ✅ a base asserter uses a base page
+// sparta/ui/assistant-portal/pages/login-page.ts
+import { LoginBasePage } from "@sparta/ui/patient-portal/pages/login-base-page"; // ❌ isolation: another group
+```
 
 ### Builders and directors
 

@@ -277,6 +277,30 @@ describe("classify below the project root", () => {
 	it("recognises base layers imported with a .js extension", () => {
 		expect(classifyIn("/repo", "sparta/api/common/http-base-client.js")?.layer).toBe("base-client");
 	});
+
+	it.each([
+		["sparta/ui/common/pages/login-base-page.ts", "base-page"],
+		["sparta/ui/common/pages/login-base-page", "base-page"],
+		["sparta/ui/common/pages/base-page.ts", "base-page"],
+		["sparta/ui/common/base-page.ts", "base-page"],
+		["sparta/ui/shop/components/card-base-component.ts", "base-component"],
+		["sparta/ui/common/steppers/login-base-stepper.ts", "base-stepper"],
+		["sparta/ui/common/asserters/login-base-asserter.ts", "base-asserter"],
+		["sparta/mobile/common/screens/login-base-screen.ts", "base-screen"],
+		["sparta/desktop/app/windows/main-base-window.mts", "base-window"],
+		["sparta/database/users/repositories/users-base-repository.ts", "base-repository"],
+	])("recognises the base layer of %s", (file, layer) => {
+		expect(classifyIn("/repo", file)?.layer).toBe(layer);
+	});
+
+	it.each([
+		["sparta/ui/shop/pages/database-page.ts", "page"],
+		["sparta/ui/shop/pages/basement-page.ts", "page"],
+		["sparta/api/orders/builders/orders-base-builder.ts", "builder"],
+		["sparta/api/orders/scenarios/orders-base-scenario.ts", "scenario"],
+	])("does not mistake %s for a base layer", (file, layer) => {
+		expect(classifyIn("/repo", file)?.layer).toBe(layer);
+	});
 });
 
 describe("projectPath", () => {

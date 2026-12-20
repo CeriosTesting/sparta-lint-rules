@@ -78,6 +78,22 @@ runRule("step-required", rule, {
 			errors: [{ messageId: "missingStep", data: { method: "open", layer: "stepper" } }],
 		},
 		{
+			name: "base layers: a base stepper's public methods are steps",
+			code: `export abstract class LoginBaseStepper {
+	async login() {}
+}`,
+			filename: file("sparta/ui/common/steppers/login-base-stepper.ts"),
+			errors: [{ messageId: "missingStep", data: { method: "login", layer: "stepper" } }],
+		},
+		{
+			name: "base layers: a base asserter's public methods are steps",
+			code: `export class LoginBaseAsserter {
+	async verifyOnLoginPage() {}
+}`,
+			filename: file("sparta/ui/common/asserters/login-base-asserter.ts"),
+			errors: [{ messageId: "missingStep", data: { method: "verifyOnLoginPage", layer: "asserter" } }],
+		},
+		{
 			code: `class CheckoutScenario {
 	@other()
 	async run() {}
