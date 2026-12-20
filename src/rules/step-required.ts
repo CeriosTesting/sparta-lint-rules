@@ -1,7 +1,7 @@
 import { isStepDecorator } from "../utils/ast";
 import { docsUrl } from "../utils/docs";
 import { conventionsFor, rootFor } from "../utils/settings";
-import { classify } from "../utils/sparta-paths";
+import { classify, plainLayer } from "../utils/sparta-paths";
 import type { AstNode, Rule } from "../utils/types";
 
 const STEP_LAYERS = new Set(["stepper", "asserter", "scenario"]);
@@ -40,7 +40,8 @@ const rule: Rule = {
 	create(context) {
 		const conventions = conventionsFor(context);
 		const info = classify(context.filename, conventions, rootFor(context, conventions));
-		const layer = info?.kind === "top-scenario" ? "scenario" : info?.layer;
+		// A base stepper or asserter holds steps of the steppers or asserters that extend it.
+		const layer = info?.kind === "top-scenario" ? "scenario" : plainLayer(info?.layer);
 
 		if (layer === undefined || !STEP_LAYERS.has(layer)) return {};
 

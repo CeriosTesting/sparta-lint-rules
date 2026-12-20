@@ -435,8 +435,106 @@ import { expect } from "@sparta/support";`,
 			filename: ORDERS_STEPPER,
 			settings: { sparta: { folders: { sparta: "src" } } },
 		},
+		...[
+			["page", "pages/login-page.ts", "pages/login-base-page"],
+			["stepper", "steppers/login-stepper.ts", "steppers/login-base-stepper"],
+			["asserter", "asserters/login-asserter.ts", "asserters/login-base-asserter"],
+			["component", "components/card-component.ts", "components/card-base-component"],
+		].map(([layer, own, base]) => ({
+			name: `base layers: a group ${layer} extends the area's common base ${layer}`,
+			code: `import { Base } from "@sparta/ui/common/${base}";`,
+			filename: file(`sparta/ui/patient-portal/${own}`),
+		})),
+		{
+			name: "base layers: a page extends a base page in its own group",
+			code: `import { BasePage } from "./base-page";`,
+			filename: file("sparta/ui/shop/pages/cart-page.ts"),
+		},
+		{
+			name: "base layers: a mobile screen extends a base screen",
+			code: `import { LoginBaseScreen } from "@sparta/mobile/common/screens/login-base-screen";`,
+			filename: LOGIN_SCREEN,
+		},
+		{
+			name: "base layers: a base stepper uses a base page and a page",
+			code: `import { LoginBasePage } from "../pages/login-base-page";
+import { CartPage } from "@sparta/ui/common/pages/cart-page";`,
+			filename: file("sparta/ui/common/steppers/login-base-stepper.ts"),
+		},
+		{
+			name: "base layers: a base asserter uses a base page",
+			code: `import { LoginBasePage } from "../pages/login-base-page";`,
+			filename: file("sparta/ui/common/asserters/login-base-asserter.ts"),
+		},
+		{
+			name: "base layers: a page re-exports its base",
+			code: `export { LoginBasePage } from "@sparta/ui/common/pages/login-base-page";`,
+			filename: file("sparta/ui/patient-portal/pages/login-page.ts"),
+		},
 	],
 	invalid: [
+		...[
+			["asserter", "asserters/login-base-asserter.ts", "asserters/login-asserter"],
+			["page", "pages/login-base-page.ts", "pages/login-page"],
+			["stepper", "steppers/login-base-stepper.ts", "steppers/other-base-stepper"],
+			["component", "components/card-base-component.ts", "components/card-component"],
+		].map(([layer, base, own]) => ({
+			name: `base layers: a base ${layer} depends on its own layer`,
+			code: `import { X } from "@sparta/ui/common/${own}";`,
+			filename: file(`sparta/ui/common/${base}`),
+			errors: [{ messageId: "layer" }],
+		})),
+		{
+			name: "base layers: a group page extends another group's base page",
+			code: `import { LoginBasePage } from "@sparta/ui/clinic-portal/pages/login-base-page";`,
+			filename: file("sparta/ui/patient-portal/pages/login-page.ts"),
+			errors: [
+				{
+					messageId: "isolation",
+					data: {
+						source: "ui/patient-portal page",
+						target: "ui/clinic-portal base-page",
+						request: "@sparta/ui/clinic-portal/pages/login-base-page",
+					},
+				},
+			],
+		},
+		{
+			name: "base layers: a base page uses a stepper",
+			code: `import { LoginStepper } from "../steppers/login-stepper";`,
+			filename: file("sparta/ui/common/pages/login-base-page.ts"),
+			errors: [{ messageId: "layer" }],
+		},
+		{
+			name: "base layers: an asserter uses a base stepper",
+			code: `import { LoginBaseStepper } from "@sparta/ui/common/steppers/login-base-stepper";`,
+			filename: file("sparta/ui/patient-portal/asserters/login-asserter.ts"),
+			errors: [{ messageId: "layer" }],
+		},
+		{
+			name: "base layers: a scenario uses a base page",
+			code: `import { LoginBasePage } from "@sparta/ui/common/pages/login-base-page";`,
+			filename: file("sparta/ui/patient-portal/scenarios/login-scenario.ts"),
+			errors: [{ messageId: "layer" }],
+		},
+		{
+			name: "base layers: a top-level scenario uses a base page",
+			code: `import { LoginBasePage } from "@sparta/ui/common/pages/login-base-page";`,
+			filename: file("sparta/scenarios/login-scenario.ts"),
+			errors: [{ messageId: "layer" }],
+		},
+		{
+			name: "base layers: a test uses a base stepper",
+			code: `import { LoginBaseStepper } from "@sparta/ui/common/steppers/login-base-stepper";`,
+			filename: SPEC,
+			errors: [{ messageId: "layer" }],
+		},
+		{
+			name: "base layers: a stepper re-exports a base page",
+			code: `export { LoginBasePage } from "@sparta/ui/common/pages/login-base-page";`,
+			filename: file("sparta/ui/patient-portal/steppers/login-stepper.ts"),
+			errors: [{ messageId: "reexport" }],
+		},
 		{
 			name: "group depends on another group in the same area",
 			code: `import { CustomersService } from "@sparta/api/customers/services/customers-service";`,

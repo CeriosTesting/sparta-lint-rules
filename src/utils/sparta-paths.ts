@@ -39,6 +39,35 @@ export const normalize = (value: string): string => value.split("\\").join("/");
 
 const TOP_LEVEL_KINDS: Record<string, Kind> = { fixtures: "fixture", scenarios: "top-scenario" };
 
+/**
+ * The layers that can have a base class for their layer to extend. A base is named after its layer:
+ * `orders-base-client.ts`, `login-base-page.ts`, or just `base-page.ts`.
+ */
+export const BASE_LAYERS = [
+	"client",
+	"repository",
+	"service",
+	"page",
+	"screen",
+	"window",
+	"component",
+	"stepper",
+	"asserter",
+] as const;
+
+/** `…/login-base-page.ts`, `…/base-page.ts` or `…/base-page` (an import without extension), capturing the layer. */
+const BASE_FILE = new RegExp(`(?:/|-)base-(${BASE_LAYERS.join("|")})(?:\\.[cm]?[jt]s)?$`);
+
+/** Whether a layer, as `classify` gives it, is a base layer: `base-page`, `base-client`, … */
+export const isBaseLayer = (layer: string | undefined): boolean => layer?.startsWith("base-") ?? false;
+
+/** The layer a base layer is the base of (`page` for `base-page`); any other layer as it is. */
+export function plainLayer(layer: string): string;
+export function plainLayer(layer: string | undefined): string | undefined;
+export function plainLayer(layer: string | undefined): string | undefined {
+	return layer?.replace(/^base-/, "");
+}
+
 /** The standard layer folder that a project's folder name follows, if any. */
 const standardFolder = (conventions: Conventions, folder: string | undefined): LayerFolder | undefined =>
 	folder === undefined ? undefined : conventions.layerFolders.get(folder);
@@ -110,7 +139,7 @@ export function classify(filename: string, conventions: Conventions, root: strin
 			};
 		}
 
-		const base = file.match(/-base-(client|repository|service)(?:\.[cm]?[jt]s)?$/)?.[1];
+		const base = file.match(BASE_FILE)?.[1];
 		const layer = base ? `base-${base}` : layerOf(standardFolder(conventions, folder));
 
 		return {

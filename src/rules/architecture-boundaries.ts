@@ -4,23 +4,19 @@ import { isStaticClass, topLevelClasses } from "../utils/class-members";
 import type { Conventions } from "../utils/conventions";
 import { docsUrl } from "../utils/docs";
 import { conventionsFor, rootFor } from "../utils/settings";
-import { classify, moduleName, resolveImport } from "../utils/sparta-paths";
+import { classify, isBaseLayer, moduleName, plainLayer, resolveImport } from "../utils/sparta-paths";
 import type { Area, FileInfo, Kind } from "../utils/sparta-paths";
 import type { AstNode, NodeOfType, Rule } from "../utils/types";
 
 type OrchestrationKind = Extract<Kind, "top-scenario" | "test">;
 
-const DATABASE_LAYERS = [
-	"asserter",
-	"base-repository",
-	"base-service",
-	"container",
-	"database",
-	"repository",
-	"scenario",
-	"service",
-	"stepper",
-];
+/*
+ * The tables below list plain layers only. A base layer (`base-page`, `base-client`, … see `BASE_LAYERS`) has the
+ * restrictions of its layer and is checked as that layer, with two differences (see `forbiddenInArea`): a layer may
+ * always depend on its own base, and a base may not depend on its own layer or on another base of it.
+ */
+
+const DATABASE_LAYERS = ["asserter", "container", "database", "repository", "scenario", "service", "stepper"];
 
 /** The UI layers; `view` is the area's name for a page (`page` for web, `screen` for mobile, `window` for desktop). */
 const uiLayers = (view: "page" | "screen" | "window"): Record<string, Set<string>> => ({
@@ -34,32 +30,20 @@ const uiLayers = (view: "page" | "screen" | "window"): Record<string, Set<string
 /** Forbidden target layers inside the same area (API -> API, UI -> UI, database -> database, and so on). */
 const FORBIDDEN_LAYERS: Record<Area, Record<string, Set<string>>> = {
 	api: {
-		client: new Set(["client", "service", "base-service", "stepper", "asserter", "scenario"]),
-		"base-client": new Set(["client", "base-client", "service", "base-service", "stepper", "asserter", "scenario"]),
+		client: new Set(["client", "service", "stepper", "asserter", "scenario"]),
 		service: new Set(["service", "stepper", "asserter", "scenario"]),
-		"base-service": new Set(["service", "base-service", "stepper", "asserter", "scenario"]),
-		stepper: new Set(["client", "base-client", "asserter", "scenario"]),
+		stepper: new Set(["client", "asserter", "scenario"]),
 		asserter: new Set(["stepper", "asserter", "scenario"]),
-		scenario: new Set(["service", "base-service", "client", "base-client"]),
+		scenario: new Set(["service", "client"]),
 	},
 	database: {
-		repository: new Set(["service", "base-service", "stepper", "asserter", "scenario"]),
-		"base-repository": new Set([
-			"repository",
-			"base-repository",
-			"service",
-			"base-service",
-			"stepper",
-			"asserter",
-			"scenario",
-		]),
+		repository: new Set(["service", "stepper", "asserter", "scenario"]),
 		service: new Set(["service", "stepper", "asserter", "scenario"]),
-		"base-service": new Set(["service", "base-service", "stepper", "asserter", "scenario"]),
 		database: new Set(DATABASE_LAYERS),
 		container: new Set(DATABASE_LAYERS.filter(layer => layer !== "database")),
-		stepper: new Set(["repository", "base-repository", "asserter", "scenario"]),
-		asserter: new Set(["repository", "base-repository", "stepper", "asserter", "scenario"]),
-		scenario: new Set(["service", "base-service", "repository", "base-repository"]),
+		stepper: new Set(["repository", "asserter", "scenario"]),
+		asserter: new Set(["repository", "stepper", "asserter", "scenario"]),
+		scenario: new Set(["service", "repository"]),
 	},
 	desktop: uiLayers("window"),
 	mobile: uiLayers("screen"),
@@ -75,19 +59,19 @@ const BUILDER_USERS = new Set(["scenario", "stepper", "asserter", "service"]);
 /** Whether a file is a builder or director: in a group, an area's `common/`, an area, or `sparta/common/`. */
 const isBuilderLayer = (info: FileInfo): boolean => info.layer !== undefined && BUILDER_LAYERS.has(info.layer);
 
-const DATABASE_ACCESS = ["repository", "base-repository", "service", "base-service", "container", "database"];
+const DATABASE_ACCESS = ["repository", "service", "container", "database"];
 
-/** Layers that code orchestrating flows (top-level scenarios, tests) must not touch directly. */
+/** Layers (and their bases) that code orchestrating flows (top-level scenarios, tests) must not touch directly. */
 const FORBIDDEN_FOR_ORCHESTRATION: Record<OrchestrationKind, Record<Area, Set<string>>> = {
 	"top-scenario": {
-		api: new Set(["client", "base-client", "service", "base-service"]),
+		api: new Set(["client", "service"]),
 		database: new Set(DATABASE_ACCESS),
 		desktop: new Set(["window", "component"]),
 		mobile: new Set(["screen", "component"]),
 		ui: new Set(["page", "component"]),
 	},
 	test: {
-		api: new Set(["client", "base-client", "service", "base-service", "stepper", "asserter"]),
+		api: new Set(["client", "service", "stepper", "asserter"]),
 		database: new Set([...DATABASE_ACCESS, "stepper", "asserter"]),
 		desktop: new Set(["window", "component", "stepper", "asserter"]),
 		mobile: new Set(["screen", "component", "stepper", "asserter"]),
@@ -95,12 +79,11 @@ const FORBIDDEN_FOR_ORCHESTRATION: Record<OrchestrationKind, Record<Area, Set<st
 	},
 };
 
+/** Layers (and their bases) that only their own layer may re-export. */
 const REEXPORT_LAYERS = new Set([
 	"asserter",
 	"builder",
 	"client",
-	"base-client",
-	"base-repository",
 	"component",
 	"director",
 	"page",
@@ -108,7 +91,6 @@ const REEXPORT_LAYERS = new Set([
 	"scenario",
 	"screen",
 	"service",
-	"base-service",
 	"stepper",
 	"window",
 ]);
@@ -181,6 +163,20 @@ function builderViolation(source: FileInfo): boolean | undefined {
 	return undefined;
 }
 
+/**
+ * Whether a layer may not depend on another layer of the same area. Base layers are checked as their layer, except
+ * that a layer may depend on its own base (`stepper` -> `base-stepper`, even though `asserter` -> `asserter` is
+ * forbidden) and a base may not depend on its own layer or on another base of it (`base-page` -> `page`).
+ */
+function forbiddenInArea(area: Area, sourceLayer: string, targetLayer: string): boolean {
+	const ownLayer = plainLayer(sourceLayer) === plainLayer(targetLayer);
+
+	if (ownLayer && isBaseLayer(sourceLayer)) return true;
+	if (ownLayer && isBaseLayer(targetLayer)) return false;
+
+	return Boolean(FORBIDDEN_LAYERS[area][plainLayer(sourceLayer)]?.has(plainLayer(targetLayer)));
+}
+
 function layerViolation(source: FileInfo, target: FileInfo): boolean {
 	if (!target.layer) return false;
 
@@ -196,13 +192,11 @@ function layerViolation(source: FileInfo, target: FileInfo): boolean {
 	if (source.kind === "group" || source.kind === "area-common") {
 		if (!source.area || !source.layer) return false;
 
-		return (
-			source.areaFolder === target.areaFolder && Boolean(FORBIDDEN_LAYERS[source.area][source.layer]?.has(target.layer))
-		);
+		return source.areaFolder === target.areaFolder && forbiddenInArea(source.area, source.layer, target.layer);
 	}
 
 	if (source.kind === "top-scenario" || source.kind === "test") {
-		return FORBIDDEN_FOR_ORCHESTRATION[source.kind][target.area].has(target.layer);
+		return FORBIDDEN_FOR_ORCHESTRATION[source.kind][target.area].has(plainLayer(target.layer));
 	}
 
 	return false;
@@ -233,8 +227,8 @@ function dependency(node: AstNode, request: string): string {
 
 const isForbiddenReexport = (source: FileInfo, target: FileInfo): boolean =>
 	target.layer !== undefined &&
-	REEXPORT_LAYERS.has(target.layer) &&
-	target.layer !== source.layer &&
+	REEXPORT_LAYERS.has(plainLayer(target.layer)) &&
+	plainLayer(target.layer) !== plainLayer(source.layer) &&
 	!["fixture", "test"].includes(source.kind);
 
 const rule: Rule = {
