@@ -21,10 +21,10 @@ const DATABASE_LAYERS = ["asserter", "container", "database", "repository", "sce
 /** The UI layers; `view` is the area's name for a page (`page` for web, `screen` for mobile, `window` for desktop). */
 const uiLayers = (view: "page" | "screen" | "window"): Record<string, Set<string>> => ({
 	component: new Set([view, "stepper", "asserter", "scenario"]),
-	[view]: new Set(["stepper", "asserter", "scenario"]),
-	stepper: new Set(["asserter", "scenario"]),
+	[view]: new Set([view, "stepper", "asserter", "scenario"]),
+	stepper: new Set(["stepper", "asserter", "scenario"]),
 	asserter: new Set(["stepper", "asserter", "scenario"]),
-	scenario: new Set([view, "component"]),
+	scenario: new Set([view, "component", "scenario"]),
 });
 
 /** Forbidden target layers inside the same area (API -> API, UI -> UI, database -> database, and so on). */
@@ -32,18 +32,18 @@ const FORBIDDEN_LAYERS: Record<Area, Record<string, Set<string>>> = {
 	api: {
 		client: new Set(["client", "service", "stepper", "asserter", "scenario"]),
 		service: new Set(["service", "stepper", "asserter", "scenario"]),
-		stepper: new Set(["client", "asserter", "scenario"]),
+		stepper: new Set(["client", "stepper", "asserter", "scenario"]),
 		asserter: new Set(["stepper", "asserter", "scenario"]),
-		scenario: new Set(["service", "client"]),
+		scenario: new Set(["service", "client", "scenario"]),
 	},
 	database: {
-		repository: new Set(["service", "stepper", "asserter", "scenario"]),
+		repository: new Set(["repository", "service", "stepper", "asserter", "scenario"]),
 		service: new Set(["service", "stepper", "asserter", "scenario"]),
 		database: new Set(DATABASE_LAYERS),
 		container: new Set(DATABASE_LAYERS.filter(layer => layer !== "database")),
-		stepper: new Set(["repository", "asserter", "scenario"]),
+		stepper: new Set(["repository", "stepper", "asserter", "scenario"]),
 		asserter: new Set(["repository", "stepper", "asserter", "scenario"]),
-		scenario: new Set(["service", "repository"]),
+		scenario: new Set(["service", "repository", "scenario"]),
 	},
 	desktop: uiLayers("window"),
 	mobile: uiLayers("screen"),
@@ -165,7 +165,7 @@ function builderViolation(source: FileInfo): boolean | undefined {
 
 /**
  * Whether a layer may not depend on another layer of the same area. Base layers are checked as their layer, except
- * that a layer may depend on its own base (`stepper` -> `base-stepper`, even though `asserter` -> `asserter` is
+ * that a layer may depend on its own base (`stepper` -> `base-stepper`, even though `stepper` -> `stepper` is
  * forbidden) and a base may not depend on its own layer or on another base of it (`base-page` -> `page`).
  */
 function forbiddenInArea(area: Area, sourceLayer: string, targetLayer: string): boolean {
@@ -271,9 +271,9 @@ const rule: Rule = {
 		const composerNames = createComposerNames();
 		let program: NodeOfType<"Program"> | undefined;
 
-		/** An `index.ts` barrel in `builders/` or `directors/` may import and re-export its own layer. */
+		/** An `index.ts` barrel in a layer folder may import and re-export its own layer. */
 		const isOwnBarrel = (target: FileInfo): boolean =>
-			isBuilderLayer(source) &&
+			source.layer !== undefined &&
 			moduleName(filename) === "index" &&
 			target.kind === source.kind &&
 			target.areaFolder === source.areaFolder &&
