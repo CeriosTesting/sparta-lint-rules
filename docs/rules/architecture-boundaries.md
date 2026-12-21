@@ -22,27 +22,29 @@ Every `import` (including `import type`), `export … from`, dynamic `import()`,
 
 Within an area, each layer may only depend on the layers below it:
 
-| Area     | Layer      | Must not depend on                           |
-| -------- | ---------- | -------------------------------------------- |
-| api      | client     | client, service, stepper, asserter, scenario |
-| api      | service    | service, stepper, asserter, scenario         |
-| api      | stepper    | client, asserter, scenario                   |
-| api      | asserter   | stepper, asserter, scenario                  |
-| api      | scenario   | service, client                              |
-| database | repository | service, stepper, asserter, scenario         |
-| database | service    | service, stepper, asserter, scenario         |
-| database | stepper    | repository, asserter, scenario               |
-| database | asserter   | repository, stepper, asserter, scenario      |
-| database | scenario   | service, repository                          |
-| database | database   | every database layer                         |
-| database | container  | every database layer except database         |
-| ui       | component  | page, stepper, asserter, scenario            |
-| ui       | page       | stepper, asserter, scenario                  |
-| ui       | stepper    | asserter, scenario                           |
-| ui       | asserter   | stepper, asserter, scenario                  |
-| ui       | scenario   | page, component                              |
+| Area     | Layer      | Must not depend on                               |
+| -------- | ---------- | ------------------------------------------------ |
+| api      | client     | client, service, stepper, asserter, scenario     |
+| api      | service    | service, stepper, asserter, scenario             |
+| api      | stepper    | client, stepper, asserter, scenario              |
+| api      | asserter   | stepper, asserter, scenario                      |
+| api      | scenario   | service, client, scenario                        |
+| database | repository | repository, service, stepper, asserter, scenario |
+| database | service    | service, stepper, asserter, scenario             |
+| database | stepper    | repository, stepper, asserter, scenario          |
+| database | asserter   | repository, stepper, asserter, scenario          |
+| database | scenario   | service, repository, scenario                    |
+| database | database   | every database layer                             |
+| database | container  | every database layer except database             |
+| ui       | component  | page, stepper, asserter, scenario                |
+| ui       | page       | page, stepper, asserter, scenario                |
+| ui       | stepper    | stepper, asserter, scenario                      |
+| ui       | asserter   | stepper, asserter, scenario                      |
+| ui       | scenario   | page, component, scenario                        |
 
 The `mobile` and `desktop` areas are structured like `ui`, with screens (`screens/`, `*-screen.ts`) and windows (`windows/`, `*-window.ts`, for Windows desktop apps) in place of pages. Their layers follow the `ui` rows with `screen` or `window` in place of `page`.
+
+A layer does not depend on its own layer, from its group or from its area's `common/`. The only exception is components, which may nest other components. To share code within a layer, put it in a [base layer](#base-layers). Combine steppers in a scenario, and combine scenarios in `sparta/scenarios/`.
 
 ### Base layers
 
@@ -90,7 +92,7 @@ This applies to every area: `api`, `database`, `ui`, `mobile`, `desktop` and cus
 - **Other dependencies:** besides builders, a builder or director may only use services and code outside the layer folders (models, helpers, packages) that it can see. Clients, steppers, pages, base layers and other layers are reported.
 - **Services:** a builder or director is either a static abstract class (`abstract`, with only `static` members and at most a `private constructor`) or a normal class. Only a normal class may use services. A static abstract class, or a file without a class, that imports a service is reported.
 
-Because `builders` and `directors` are area-level folders, a group can't be named `builders` or `directors`. An `index.ts` barrel in a `builders/` or `directors/` folder may import and re-export its own layer.
+Because `builders` and `directors` are area-level folders, a group can't be named `builders` or `directors`.
 
 Orchestrating code may only use the higher layers:
 
@@ -100,6 +102,8 @@ Orchestrating code may only use the higher layers:
 ### Re-exports
 
 A file must not re-export another layer's steppers, asserters, scenarios, services, clients, repositories, pages, screens, windows, components, builders or directors, because that bypasses the checks above. Fixtures and tests may re-export.
+
+An `index.ts` barrel in a layer folder (`steppers/`, `clients/`, `builders/`, …) may import and re-export its own layer from the same folder, even though other files of that layer may not use it. Importing through a barrel is checked as importing the barrel's layer: a stepper that imports `../steppers` is reported.
 
 ## Settings
 
@@ -121,6 +125,9 @@ import { CustomersService } from "@sparta/api/customers/services/customers-servi
 import { OrdersClient } from "../clients/orders-client";
 // ✅ stepper depends on a service of its own group
 import { OrdersService } from "../services/orders-service";
+
+// ❌ stepper depends on another stepper: combine them in a scenario, or share code through a base stepper
+import { CustomersStepper } from "./customers-stepper";
 ```
 
 ```ts
