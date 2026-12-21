@@ -1,5 +1,5 @@
 ---
-"@cerios/sparta-lint-rules": minor
+"@cerios/sparta-lint-rules": patch
 ---
 
 `architecture-boundaries`: a layer may no longer depend on its own layer, from its own group or from its area's `common/`. Before this, only clients, services, asserters and the database layers were held to that. Now these are reported as well:
